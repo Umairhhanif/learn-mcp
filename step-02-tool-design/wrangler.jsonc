@@ -1,0 +1,15 @@
+{
+  "name": "learn-mcp-step-02",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-09",
+  // Notes are stored in Workers KV, never in the Worker's memory.
+  // Create this step's own namespace (not step 1's, not step 3's) with:
+  //   npx wrangler kv namespace create learn-mcp-step-02-notes
+  // then replace the placeholder id below with the id Wrangler prints.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "a303addcb57f43159a88767b7797581e"
+    }
+  ]
+}
