@@ -127,7 +127,7 @@ Steps 2 to 20 start by copying the previous step. When a learner asks for that, 
   - Steps 3 and 4: a new KV namespace for the notes (`learn-mcp-step-NN-notes`).
   - From step 5: a new D1 sign-in database (`learn-mcp-step-NN-auth`) with the auth migrations applied, and a fresh `.dev.vars` from `.dev.vars.example` with a newly generated `BETTER_AUTH_SECRET`. If the account already has the free plan's 10 D1 databases, stop and show the options in `docs/costs-and-cleanup.md`.
   - From step 6: a Neon branch `step-NN` from the previous step's branch, with any new migrations applied. Step 6 points a temporary `DATABASE_URL` secret at it until the server moves to Hyperdrive, then deletes that secret.
-  - From step 7: a new Hyperdrive config (query caching off) for the new branch and for each dedicated company's database. The Worker reaches Neon only through Hyperdrive and holds no connection string; only the migration scripts use the owner's connection string, from a git-ignored file.
+  - From step 7: a new Hyperdrive config (query caching off) for the new branch and for each dedicated company's database. Its request holds a database password, so write `hyperdrive.json` without it and give the learner the `npx cf hyperdrive create` command to run in their own terminal (`docs/cloudflare-cli-with-your-agent.md`, Hyperdrive section). The Worker reaches Neon only through Hyperdrive and holds no connection string; only the migration scripts use the owner's connection string, from a git-ignored file.
 - Set `compatibilityDate` to today's date in UTC.
 - Run `npm install`, then confirm the typecheck and tests pass.
 
