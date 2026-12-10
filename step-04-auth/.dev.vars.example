@@ -1,0 +1,10 @@
+# Copy this file to .dev.vars for local development, then fill in real values.
+# .dev.vars is git-ignored and must never be committed.
+
+# Long random string used to sign sessions and tokens.
+# Generate one with: npx auth secret
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+
+# The OAuth issuer must match the URL you connect to. Locally that is the
+# wrangler dev server; deployed, it is the Worker's public URL.
+BETTER_AUTH_URL=http://localhost:8787
