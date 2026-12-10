@@ -1,0 +1,29 @@
+{
+  "name": "learn-mcp-step-05",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-10",
+  // Auth data (users, sessions, OAuth clients and tokens, companies and
+  // members) lives in D1, apart from the business data in Neon.
+  // Created with:
+  //   npx wrangler d1 create learn-mcp-step-05-auth
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-05-auth",
+      "database_id": "df0bb8bb-bde1-4e48-a21a-a7e23c88c213",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // The MCP SDK imports "zod/v4" while our own code imports "zod". Both are
+  // the same Zod 4, but as separate entry points they initialize twice and
+  // the Worker crashes at startup with "ZodLazy is not a constructor".
+  // Aliasing makes every import resolve to the one module.
+  "alias": {
+    "zod/v4": "zod"
+  },
+  // The public URL of this Worker. Locally, .dev.vars overrides it with
+  // http://localhost:8787 so the OAuth issuer matches the dev server.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-05.umairhhanif0.workers.dev"
+  }
+}
