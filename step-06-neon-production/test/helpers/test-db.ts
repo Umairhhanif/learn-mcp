@@ -9,6 +9,13 @@ export type TestDatabase = {
   drop(): Promise<void>;
 };
 
+// Test-only: the scratch database's own dedicated connection, so a session
+// setting dies with it. The Worker never does this: it sets the company inside
+// a transaction, because a pooled connection outlives one request.
+export async function setTenant(client: Client, orgId: string): Promise<void> {
+  await client.query("SELECT set_config('app.tenant_id', $1, false)", [orgId]);
+}
+
 function client(connectionString: string): Client {
   const value = new Client({ connectionString });
   value.on("error", (error) => console.error("Test Postgres error", error));

@@ -11,8 +11,18 @@ import {
   compareDesigns,
   CompareDesignsInputSchema,
   CompareDesignsOutputSchema,
+  createOrder,
+  CreateOrderInputSchema,
+  CreateOrderOutputSchema,
   describeSchema,
   DescribeSchemaOutputSchema,
+  getSalesSummary,
+  GetSalesSummaryInputSchema,
+  GetSalesSummaryOutputSchema,
+  listOrders,
+  ListOrdersInputSchema,
+  ListOrdersOutputSchema,
+  OrderInputError,
 } from "./db/sales";
 import {
   html,
@@ -48,7 +58,7 @@ export function createServer(tenant: Tenant) {
     {
       capabilities: {},
       instructions:
-        "Stockroom's sales database for one company per connection. Use describe_schema to learn tables and keys, answer_business_question for ten named company-scoped reports, and compare_designs to compare flat and normalized data. No tool accepts SQL or a company id. Admins can call list_company_members.",
+        "Stockroom's sales database for one company per connection. Use describe_schema to learn tables and keys, answer_business_question for ten named company-scoped reports, compare_designs to compare flat and normalized data, list_orders to page through orders, get_sales_summary for capped totals, and create_order to record a new order. No tool accepts SQL or a company id. Admins can call list_company_members.",
     },
   );
 
@@ -156,6 +166,129 @@ export function createServer(tenant: Tenant) {
         };
       } catch (error) {
         return toolError(`Could not compare ${question} (${messageOf(error)}). Check migrations and DATABASE_URL; try again.`);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List orders",
+      description:
+        "Page through this company's orders, newest first. Optional filters: an inclusive date range (from, to), customerId and productId. Pass the nextCursor from the previous page as cursor to continue. Returns at most 100 orders per call.",
+      inputSchema: ListOrdersInputSchema,
+      outputSchema: ListOrdersOutputSchema,
+      annotations: { title: "List orders", readOnlyHint: true },
+    },
+    async (input) => {
+      try {
+        const page = await listOrders(tenant.orgId, input);
+        // Some clients show only the text content, not structuredContent, so
+        // the text carries the rows and the cursor too, capped to stay small.
+        const SHOWN = 20;
+        const lines = page.orders
+          .slice(0, SHOWN)
+          .map((row) => JSON.stringify(row));
+        const more =
+          page.orders.length > SHOWN
+            ? `\n… ${page.orders.length - SHOWN} more order(s) in structuredContent.`
+            : "";
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                page.orders.length === 0
+                  ? "No orders match these filters."
+                  : `${page.orders.length} order(s):\n${lines.join("\n")}${more}\nnextCursor: ${page.nextCursor ?? "none (last page)"}`,
+            },
+          ],
+          structuredContent: page,
+        };
+      } catch (error) {
+        return toolError(
+          `Could not list orders (${messageOf(error)}). Check the filters and try again.`,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Get sales summary",
+      description:
+        "Totals for this company only, grouped by month, product or customer, optionally within an inclusive date range. Capped to fit a model's context; use list_orders or answer_business_question for detail.",
+      inputSchema: GetSalesSummaryInputSchema,
+      outputSchema: GetSalesSummaryOutputSchema,
+      annotations: { title: "Get sales summary", readOnlyHint: true },
+    },
+    async ({ groupBy, period }) => {
+      try {
+        const summary = await getSalesSummary(tenant.orgId, { groupBy, period });
+        // Same reason as list_orders: the text must stand on its own.
+        const SHOWN = 20;
+        const lines = summary.rows
+          .slice(0, SHOWN)
+          .map((row) => JSON.stringify(row));
+        const more =
+          summary.rows.length > SHOWN
+            ? `\n… ${summary.rows.length - SHOWN} more row(s) in structuredContent.`
+            : "";
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                summary.rows.length === 0
+                  ? `No sales data to summarize by ${groupBy}.`
+                  : `Totals by ${groupBy}:\n${lines.join("\n")}${more}`,
+            },
+          ],
+          structuredContent: summary,
+        };
+      } catch (error) {
+        return toolError(
+          `Could not summarize by ${groupBy} (${messageOf(error)}). Check the period and try again.`,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      title: "Create order",
+      description:
+        "Record one order and its lines for this company in a single transaction: either the order and every line are saved, or nothing is. Unit prices are copied from the current catalog, and the customer and products must already exist in this company.",
+      inputSchema: CreateOrderInputSchema,
+      outputSchema: CreateOrderOutputSchema,
+      annotations: {
+        title: "Create order",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (input) => {
+      try {
+        const order = await createOrder(tenant.orgId, input);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Created order ${order.orderId} for ${order.customerId} on ${order.orderDate}, total ${order.total}.`,
+            },
+          ],
+          structuredContent: order,
+        };
+      } catch (error) {
+        // A validation problem is the model's to fix; anything else is ours.
+        return toolError(
+          error instanceof OrderInputError
+            ? error.message
+            : `Could not create the order (${messageOf(error)}). Nothing was saved; try again.`,
+        );
       }
     },
   );

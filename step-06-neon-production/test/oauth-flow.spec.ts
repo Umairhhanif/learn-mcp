@@ -41,7 +41,7 @@ async function request(
   // Workers' fetch follows redirects by default; these tests assert on the
   // redirect itself, the way a browser's address bar would see it.
   const { cookie: _cookie, ...rest } = init;
-  return exports.default.fetch(
+  return exports.default!.fetch(
     new Request(`${ORIGIN}${path}`, { redirect: "manual", ...rest, headers }),
   );
 }

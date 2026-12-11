@@ -15,7 +15,7 @@ beforeAll(async () => {
 const WORKER_URL = "https://worker.example.com";
 
 const mcpRequest = (headers: HeadersInit = {}) =>
-  exports.default.fetch(`${WORKER_URL}/mcp`, {
+  exports.default!.fetch(`${WORKER_URL}/mcp`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -46,7 +46,7 @@ describe("MCP authorization boundary", () => {
     const metadataUrl = header.match(/resource_metadata="([^"]+)"/)?.[1];
     expect(metadataUrl, header).toBeDefined();
 
-    const response = await exports.default.fetch(metadataUrl!);
+    const response = await exports.default!.fetch(metadataUrl!);
     expect(response.status).toBe(200);
     const metadata = (await response.json()) as {
       resource?: string;

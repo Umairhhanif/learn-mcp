@@ -17,7 +17,7 @@ async function readSqlMigrations() {
 }
 
 // Runs the tests inside the Workers runtime, using this Worker's
-// wrangler.jsonc for its entry point and bindings.
+// cloudflare.config.ts for its entry point and bindings.
 export default defineConfig({
   // The first auth request in a test file initializes Better Auth and its
   // signing keys, which can take several seconds in the Workers runtime.
@@ -26,7 +26,7 @@ export default defineConfig({
   test: { testTimeout: 30_000, hookTimeout: 180_000 },
   plugins: [
     cloudflareTest(async () => ({
-      wrangler: { configPath: "./wrangler.jsonc" },
+      config: true,
       miniflare: {
         bindings: {
           // Test-only values: never the deployed secret or URL.

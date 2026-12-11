@@ -1,25 +1,51 @@
+import { env } from "cloudflare:workers";
 import { Client } from "pg";
 
-/** Run one operation with a short-lived Postgres connection. */
-export async function withPg<T>(
-  operation: (client: Client) => Promise<T>,
-  connectionString = process.env.DATABASE_URL,
-): Promise<T> {
-  if (!connectionString) throw new Error("DATABASE_URL is not set");
+// Where queries go: the Hyperdrive binding in the Worker, or a scratch
+// database in the tests. Hyperdrive holds the real pool, so a new Client per
+// call is cheap; it never lives past one request or one transaction.
+export function databaseUrl(): string {
+  // Tests set DATABASE_URL to their own throwaway database. This Worker
+  // declares no DATABASE_URL binding, so in production the value is empty and
+  // the Hyperdrive binding is the only path to Neon.
+  const testUrl = process.env.DATABASE_URL;
+  if (testUrl) return testUrl;
 
+  const value = env.HYPERDRIVE?.connectionString;
+  if (!value) {
+    throw new Error("HYPERDRIVE is not configured for this Worker");
+  }
+  return value;
+}
+
+export function newClient(connectionString: string): Client {
   const client = new Client({ connectionString });
   // Attach an error listener before connect; a dropped connection must not
-  // become an unhandled error event.
-  client.on("error", (error) => console.error("Postgres client error", error));
+  // become an unhandled error event. Only the message is logged: a Postgres
+  // error can carry row values in other fields (book lesson 19.10).
+  client.on("error", (error) =>
+    console.error("Postgres client error:", error.message),
+  );
+  return client;
+}
 
+/** Run one operation with a short-lived client, outside any tenant context. */
+export async function withClient<T>(
+  run: (client: Client) => Promise<T>,
+  connectionString = databaseUrl(),
+): Promise<T> {
+  const client = newClient(connectionString);
   try {
     await client.connect();
-    return await operation(client);
+    return await run(client);
   } finally {
-    try {
-      await client.end();
-    } catch (error) {
-      console.error("Could not close Postgres connection", error);
-    }
+    await client
+      .end()
+      .catch((error) =>
+        console.error(
+          "Could not close Postgres connection:",
+          error instanceof Error ? error.message : "unknown error",
+        ),
+      );
   }
 }

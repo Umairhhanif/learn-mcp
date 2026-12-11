@@ -12,12 +12,14 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "types": [
-      "./worker-configuration.d.ts",
       "@cloudflare/vitest-plugin/types",
       "node"
     ]
   },
   "include": [
+    ".cloudflare/types",
+    "cloudflare.config.ts",
+    "vite.config.ts",
     "src",
     "test",
     "auth.cli.ts",

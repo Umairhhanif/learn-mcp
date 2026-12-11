@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { withPg } from "./pg";
+import { withClient } from "./pg";
+import { forTenant } from "./tenant-db";
 
 export const BUSINESS_QUESTIONS = [
   "monthly_revenue",
@@ -228,7 +229,7 @@ export const QUESTION_QUERIES: Record<BusinessQuestion, string> = {
     ORDER BY p.product_name LIMIT 50`,
 };
 
-const FLAT_QUESTION_QUERIES: Record<BusinessQuestion, string> = {
+export const FLAT_QUESTION_QUERIES: Record<BusinessQuestion, string> = {
   monthly_revenue: `
     SELECT to_char(date_trunc('month',f.order_date),'YYYY-MM') AS month,
       round(sum(f.quantity * f.unit_price),2) AS revenue,
@@ -353,7 +354,7 @@ export async function answerBusinessQuestion(
   period?: Period,
   connectionString?: string,
 ): Promise<SalesRow[]> {
-  return withPg(async (client) => {
+  return forTenant(orgId, async (client) => {
     const result = await client.query<SalesRow>(
       QUESTION_QUERIES[question],
       params(orgId, period),
@@ -368,7 +369,7 @@ export async function compareDesigns(
   period?: Period,
   connectionString?: string,
 ): Promise<z.infer<typeof CompareDesignsOutputSchema>> {
-  return withPg(async (client) => {
+  return forTenant(orgId, async (client) => {
     const queryParams = params(orgId, period);
     // One connection runs queries in order, never concurrently.
     const flatResult = await client.query<SalesRow>(
@@ -431,7 +432,7 @@ type KeyRow = {
 export async function describeSchema(
   connectionString?: string,
 ): Promise<z.infer<typeof DescribeSchemaOutputSchema>> {
-  return withPg(async (client) => {
+  return withClient(async (client) => {
     const tableNames = [...SALES_TABLES];
     const columns = (
       await client.query<ColumnRow>(
@@ -486,3 +487,259 @@ export async function describeSchema(
     };
   }, connectionString);
 }
+
+// --- Paginated reads -------------------------------------------------------
+
+export const ListOrdersInputSchema = z
+  .object({
+    from: z.iso.date().optional().describe("First order date (inclusive)"),
+    to: z.iso.date().optional().describe("Last order date (inclusive)"),
+    customerId: z.string().min(1).max(64).optional(),
+    productId: z.string().min(1).max(64).optional(),
+    limit: z.number().int().min(1).max(100).default(20),
+    cursor: z
+      .string()
+      .max(200)
+      .optional()
+      .describe("nextCursor from the previous page; omit for the first page"),
+  })
+  .strict();
+
+const OrderRowSchema = z.object({
+  order_id: z.string(),
+  order_date: z.string(),
+  customer_id: z.string(),
+  customer_name: z.string(),
+  total: z.union([z.number(), z.string()]),
+});
+export const ListOrdersOutputSchema = z.object({
+  orders: z.array(OrderRowSchema),
+  nextCursor: z.string().nullable(),
+});
+// z.input, not z.infer: direct callers may omit limit, and the function
+// applies the same default the tool schema does.
+export type ListOrdersInput = z.input<typeof ListOrdersInputSchema>;
+
+// A cursor is the last row's key, so the next page continues from it without
+// skipping or repeating rows. It carries no data beyond that key.
+function encodeCursor(row: { order_date: string; order_id: string }): string {
+  return btoa(JSON.stringify({ d: row.order_date, i: row.order_id }));
+}
+function decodeCursor(cursor: string): { date: string; id: string } {
+  try {
+    const value = JSON.parse(atob(cursor)) as { d?: unknown; i?: unknown };
+    if (typeof value.d !== "string" || typeof value.i !== "string") {
+      throw new Error("bad shape");
+    }
+    return { date: value.d, id: value.i };
+  } catch {
+    throw new Error("Invalid cursor. Leave it out to start from the first page.");
+  }
+}
+
+export const LIST_ORDERS_SQL = `SELECT o.order_id, to_char(o.order_date,'YYYY-MM-DD') AS order_date,
+   c.customer_id, c.customer_name,
+   round(coalesce(sum(oi.quantity * oi.unit_price),0),2) AS total
+ FROM orders o
+ JOIN customers c ON c.org_id=o.org_id AND c.customer_id=o.customer_id
+ LEFT JOIN order_items oi ON oi.org_id=o.org_id AND oi.order_id=o.order_id
+ WHERE o.org_id=$1
+   AND ($2::date IS NULL OR o.order_date >= $2::date)
+   AND ($3::date IS NULL OR o.order_date <= $3::date)
+   AND ($4::text IS NULL OR o.customer_id = $4)
+   AND ($5::text IS NULL OR EXISTS (
+     SELECT 1 FROM order_items x
+     WHERE x.org_id=o.org_id AND x.order_id=o.order_id AND x.product_id=$5))
+   AND ($6::date IS NULL OR (o.order_date, o.order_id) < ($6::date, $7::text))
+ GROUP BY o.org_id,o.order_id,o.order_date,c.customer_id,c.customer_name
+ ORDER BY o.order_date DESC, o.order_id DESC
+ LIMIT $8`;
+
+export async function listOrders(
+  orgId: string,
+  input: ListOrdersInput,
+  connectionString?: string,
+): Promise<z.infer<typeof ListOrdersOutputSchema>> {
+  const after = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const limit = input.limit ?? 20;
+  return forTenant(
+    orgId,
+    async (client) => {
+      const result = await client.query<{
+        order_id: string;
+        order_date: string;
+        customer_id: string;
+        customer_name: string;
+        total: string;
+      }>(
+        LIST_ORDERS_SQL,
+        [
+          orgId,
+          input.from ?? null,
+          input.to ?? null,
+          input.customerId ?? null,
+          input.productId ?? null,
+          after?.date ?? null,
+          after?.id ?? null,
+          limit + 1, // one extra row tells us whether another page exists
+        ],
+      );
+      const page = result.rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        orders: page,
+        nextCursor:
+          result.rows.length > limit && last ? encodeCursor(last) : null,
+      };
+    },
+    connectionString,
+  );
+}
+
+export const SummaryGroupSchema = z.enum(["month", "product", "customer"]);
+export const GetSalesSummaryInputSchema = z
+  .object({
+    groupBy: SummaryGroupSchema.describe("How to group the totals"),
+    period: PeriodSchema.optional(),
+  })
+  .strict();
+export const GetSalesSummaryOutputSchema = z.object({
+  groupBy: SummaryGroupSchema,
+  period: PeriodSchema.optional(),
+  rows: z.array(SalesRowSchema),
+});
+export type GetSalesSummaryInput = z.infer<typeof GetSalesSummaryInputSchema>;
+
+// Reuse the reviewed report SQL behind answer_business_question instead of
+// keeping a second copy that could drift from it.
+export const SUMMARY_QUERIES: Record<z.infer<typeof SummaryGroupSchema>, string> = {
+  month: QUESTION_QUERIES.monthly_revenue,
+  product: QUESTION_QUERIES.top_products,
+  customer: QUESTION_QUERIES.best_customers,
+};
+
+/** Small totals that fit a model's context; not a whole table. */
+export async function getSalesSummary(
+  orgId: string,
+  input: GetSalesSummaryInput,
+  connectionString?: string,
+): Promise<z.infer<typeof GetSalesSummaryOutputSchema>> {
+  return forTenant(
+    orgId,
+    async (client) => {
+      const result = await client.query<SalesRow>(
+        SUMMARY_QUERIES[input.groupBy],
+        params(orgId, input.period),
+      );
+      return { groupBy: input.groupBy, period: input.period, rows: result.rows };
+    },
+    connectionString,
+  );
+}
+
+// --- Transactional write ---------------------------------------------------
+
+const OrderLineInputSchema = z
+  .object({
+    productId: z.string().min(1).max(64),
+    quantity: z.number().int().min(1).max(10_000),
+  })
+  .strict();
+
+export const CreateOrderInputSchema = z
+  .object({
+    customerId: z.string().min(1).max(64),
+    orderDate: z.iso.date().describe("Order date, YYYY-MM-DD"),
+    items: z.array(OrderLineInputSchema).min(1).max(50),
+  })
+  .strict();
+export const CreateOrderOutputSchema = z.object({
+  orderId: z.string(),
+  orderDate: z.string(),
+  customerId: z.string(),
+  total: z.number(),
+});
+export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
+
+/** An error a caller can fix by changing the input, not retrying blindly. */
+export class OrderInputError extends Error {}
+
+// Exported so the query review test (test/query-review.spec.ts) can check every
+// business query names org_id. Keep that true if you edit them.
+export const CREATE_ORDER_SQL = {
+  customer: `SELECT 1 FROM customers WHERE org_id=$1 AND customer_id=$2`,
+  header: `INSERT INTO orders (org_id,order_id,customer_id,order_date)
+           VALUES ($1,$2,$3,$4::date)`,
+  line: `INSERT INTO order_items (org_id,order_id,product_id,quantity,unit_price)
+         SELECT $1,$2,product_id,$4,unit_price
+         FROM products WHERE org_id=$1 AND product_id=$3`,
+  total: `SELECT round(sum(quantity * unit_price),2) AS total
+          FROM order_items WHERE org_id=$1 AND order_id=$2`,
+} as const;
+
+/** Insert one order and its lines, or nothing at all. */
+export async function createOrder(
+  orgId: string,
+  input: CreateOrderInput,
+  connectionString?: string,
+): Promise<z.infer<typeof CreateOrderOutputSchema>> {
+  // Duplicate products would collide on the order_items primary key.
+  const productIds = input.items.map((item) => item.productId);
+  if (new Set(productIds).size !== productIds.length) {
+    throw new OrderInputError(
+      "Each product may appear once per order; combine its quantities.",
+    );
+  }
+
+  return forTenant(
+    orgId,
+    async (client) => {
+      const customer = await client.query(CREATE_ORDER_SQL.customer, [
+        orgId,
+        input.customerId,
+      ]);
+      if (customer.rowCount === 0) {
+        throw new OrderInputError(
+          `Unknown customer "${input.customerId}". Ask for the customer list first.`,
+        );
+      }
+
+      const orderId = `o-${crypto.randomUUID()}`;
+      await client.query(CREATE_ORDER_SQL.header, [
+        orgId,
+        orderId,
+        input.customerId,
+        input.orderDate,
+      ]);
+
+      for (const item of input.items) {
+        // unit_price is copied from the catalog at sale time, as step 5
+        // designed: a later price change must not rewrite this sale.
+        const line = await client.query(CREATE_ORDER_SQL.line, [
+          orgId,
+          orderId,
+          item.productId,
+          item.quantity,
+        ]);
+        if (line.rowCount === 0) {
+          throw new OrderInputError(
+            `Unknown product "${item.productId}". Ask for the product list first.`,
+          );
+        }
+      }
+
+      const total = await client.query<{ total: string }>(
+        CREATE_ORDER_SQL.total,
+        [orgId, orderId],
+      );
+      return {
+        orderId,
+        orderDate: input.orderDate,
+        customerId: input.customerId,
+        total: Number(total.rows[0]?.total ?? 0),
+      };
+    },
+    connectionString,
+  );
+}
+

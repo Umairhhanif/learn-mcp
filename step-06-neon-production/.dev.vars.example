@@ -19,6 +19,15 @@ DATABASE_URL=postgresql://user:password@host-pooler/database?sslmode=require
 # the runner's advisory lock is session-level state pooling cannot keep.
 DATABASE_URL_UNPOOLED=postgresql://user:password@host/database?sslmode=require
 
+# Password for the least-privilege role the Worker connects as. Only
+# `npm run db:connector-password` reads it, once per branch; the role itself is
+# created by a committed migration with NOBYPASSRLS, not in the Neon console.
+CONNECTOR_PASSWORD=replace-with-a-long-random-password
+
+# Local development: point the Hyperdrive binding at your dev branch.
+# `cf dev` reads this from the shell or .env, NOT from .dev.vars.
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://sales_connector:password@host-pooler/database?sslmode=require
+
 # Separate test database. Tests create and drop scratch databases from it;
 # never point it at shared dev or production data.
 TEST_DATABASE_URL=postgresql://user:password@localhost/learn_mcp_test?sslmode=disable

@@ -4,16 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
     "test": "vitest run",
-    "typecheck": "wrangler types && tsc",
+    "typecheck": "cf workers types && tsc",
     "schema:generate": "auth generate --config auth.cli.ts --adapter drizzle --dialect sqlite --output src/db/schema.ts -y",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts",
-    "db:migrate:local": "wrangler d1 migrations apply learn-mcp-step-06-auth --local",
+    "db:migrate:local": "cf d1 migrations apply 9cbb9076-85ff-45ac-83e4-d67f423d5e2c --local",
     "db:seed": "node --env-file-if-exists=.dev.vars scripts/seed-company.ts",
-    "db:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-06-auth --remote"
+    "db:connector-password": "node --env-file-if-exists=.dev.vars scripts/connector-password.ts",
+    "db:migrate:remote": "cf d1 migrations apply 9cbb9076-85ff-45ac-83e4-d67f423d5e2c"
   },
   "dependencies": {
     "@better-auth/cimd": "^1.7.30",
@@ -27,13 +29,15 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@cloudflare/vitest-plugin": "^1.11.1",
     "@types/node": "26.6.11",
     "@types/pg": "^8.23.1",
     "auth": "^1.7.30",
+    "cf": "^1.0.0",
     "drizzle-kit": "^0.31.11",
     "typescript": "7.0.2",
-    "vitest": "^5.1.2",
-    "wrangler": "4.172.1"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

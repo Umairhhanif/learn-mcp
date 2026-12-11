@@ -4,11 +4,14 @@ import {
   answerBusinessQuestion,
   AnswerBusinessQuestionInputSchema,
   compareDesigns,
+  createOrder,
+  CreateOrderInputSchema,
   describeSchema,
+  OrderInputError,
   type SalesRow,
 } from "../src/db/sales";
 import { createServer } from "../src/index";
-import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
+import { createTestDatabase, setTenant, type TestDatabase } from "./helpers/test-db";
 import { connectInMemory } from "./mcp-client";
 
 const testDatabaseUrl =
@@ -20,6 +23,7 @@ const describeDb = hasTestDatabase ? describe : describe.skip;
 async function seedFixture(db: TestDatabase): Promise<void> {
   const { client } = db;
   for (const orgId of ["org-a", "org-b"]) {
+    await setTenant(client, orgId);
     await client.query(
       `INSERT INTO customers
        (org_id,customer_id,customer_name,customer_email,customer_city)
@@ -39,6 +43,7 @@ async function seedFixture(db: TestDatabase): Promise<void> {
     );
   }
 
+  await setTenant(client, "org-a");
   await client.query(
     `INSERT INTO customers
      (org_id,customer_id,customer_name,customer_email,customer_city)
@@ -54,6 +59,7 @@ async function seedFixture(db: TestDatabase): Promise<void> {
     ["org-b", "o1", "c1", "2025-01-05"],
   ] as const;
   for (const [orgId, orderId, customerId, orderDate] of orders) {
+    await setTenant(client, orgId);
     await client.query(
       `INSERT INTO orders (org_id,order_id,customer_id,order_date)
        VALUES ($1,$2,$3,$4::date)`,
@@ -68,6 +74,7 @@ async function seedFixture(db: TestDatabase): Promise<void> {
     ["org-b", "o1", "p1", 999, "99.00"],
   ] as const;
   for (const [orgId, orderId, productId, quantity, unitPrice] of lines) {
+    await setTenant(client, orgId);
     await client.query(
       `INSERT INTO order_items
        (org_id,order_id,product_id,quantity,unit_price)
@@ -100,7 +107,7 @@ describeDb("Postgres sales tools (real scratch database)", () => {
         .TEST_SQL_MIGRATIONS ?? [];
     const second = await migrateSql(db.client, migrations);
     expect(second.applied).toEqual([]);
-    expect(second.skipped.length).toBe(5);
+    expect(second.skipped.length).toBe(6);
   });
 
   it("returns hand-computed monthly revenue and order counts", async () => {
@@ -178,6 +185,7 @@ describeDb("Postgres sales tools (real scratch database)", () => {
   });
 
   it("keeps order-line unit_price as a copy when catalog price changes", async () => {
+    await setTenant(db.client, "org-a");
     await db.client.query(
       "UPDATE products SET unit_price=99 WHERE org_id='org-a' AND product_id='p1'",
     );
@@ -239,6 +247,9 @@ describeDb("Postgres sales tools (real scratch database)", () => {
     expect(names).toContain("describe_schema");
     expect(names).toContain("answer_business_question");
     expect(names).toContain("compare_designs");
+    expect(names).toContain("list_orders");
+    expect(names).toContain("get_sales_summary");
+    expect(names).toContain("create_order");
     expect(names).toContain("list_company_members");
     expect(names.some((name) => name.includes("note"))).toBe(false);
     expect(names).not.toContain("create_note");
@@ -289,6 +300,54 @@ describeDb("Postgres sales tools (real scratch database)", () => {
         period: { from: "2025-02-01", to: "2025-01-01" },
       }).success,
     ).toBe(false);
+  });
+});
+
+// Input checks that need no database: they run even without TEST_DATABASE_URL.
+describe("create_order validation", () => {
+  it("accepts one well-formed order and rejects anything loose", () => {
+    const valid = {
+      customerId: "c1",
+      orderDate: "2025-03-01",
+      items: [{ productId: "p1", quantity: 2 }],
+    };
+    expect(CreateOrderInputSchema.safeParse(valid).success).toBe(true);
+    // Extra fields are refused, not ignored.
+    expect(
+      CreateOrderInputSchema.safeParse({ ...valid, orgId: "org-b" }).success,
+    ).toBe(false);
+    expect(
+      CreateOrderInputSchema.safeParse({ ...valid, items: [] }).success,
+    ).toBe(false);
+    expect(
+      CreateOrderInputSchema.safeParse({ ...valid, orderDate: "01-03-2025" })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...valid,
+        items: [{ productId: "p1", quantity: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...valid,
+        items: [{ productId: "p1", quantity: 1.5 }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects the same product twice before touching the database", async () => {
+    await expect(
+      createOrder("org-a", {
+        customerId: "c1",
+        orderDate: "2025-03-01",
+        items: [
+          { productId: "p1", quantity: 1 },
+          { productId: "p1", quantity: 2 },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(OrderInputError);
   });
 });
 
