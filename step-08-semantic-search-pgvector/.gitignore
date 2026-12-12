@@ -1,0 +1,11 @@
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/
+node_modules/
+# Holds a database password while you create a Hyperdrive config by hand;
+# never commit it (see docs/cloudflare-cli-with-your-agent.md).
+hyperdrive*.json

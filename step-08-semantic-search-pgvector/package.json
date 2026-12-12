@@ -1,0 +1,48 @@
+{
+  "name": "learn-mcp-step-08",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "test": "node --env-file-if-exists=.dev.vars node_modules/vitest/vitest.mjs run",
+    "typecheck": "cf workers types && tsc",
+    "schema:generate": "auth generate --config auth.cli.ts --adapter drizzle --dialect sqlite --output src/db/schema.ts -y",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts",
+    "db:migrate:all": "node --env-file-if-exists=.dev.vars scripts/migrate-all.ts",
+    "db:tenant": "node --env-file-if-exists=.dev.vars scripts/register-tenant.ts",
+    "db:migrate:local": "cf d1 migrations apply 890614f1-2e86-4d17-90ba-3ca2a1e32c75 --local",
+    "db:seed": "node --env-file-if-exists=.dev.vars scripts/seed-company.ts",
+    "db:connector-password": "node --env-file-if-exists=.dev.vars scripts/connector-password.ts",
+    "db:migrate:remote": "cf d1 migrations apply 890614f1-2e86-4d17-90ba-3ca2a1e32c75",
+    "embed": "node --env-file-if-exists=.dev.vars scripts/embed.ts",
+    "eval:retrieval": "node --env-file-if-exists=.dev.vars scripts/eval-retrieval.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.30",
+    "@better-auth/drizzle-adapter": "^1.7.30",
+    "@better-auth/mcp": "^1.7.30",
+    "@better-auth/sso": "^1.7.30",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.35.1",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/vitest-plugin": "^1.11.1",
+    "@types/node": "26.6.11",
+    "@types/pg": "^8.23.1",
+    "auth": "^1.7.30",
+    "cf": "^1.0.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
