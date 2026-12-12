@@ -1,0 +1,58 @@
+# Copy this file to .dev.vars for local development, then fill in real values.
+# .dev.vars is git-ignored and must never be committed.
+
+# Long random string used to sign sessions and tokens.
+# Generate one with: npx auth secret
+BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+
+# The OAuth issuer must match the URL you connect to. Locally that is the
+# wrangler dev server; deployed, it is the Worker's public URL.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Neon Postgres connection string for the step-10 dev branch (pooled; the
+# Worker uses this for queries). `neon env pull` writes both strings to
+# .env.local; .dev.vars is the local-dev copy Wrangler and the migrate
+# script actually read.
+DATABASE_URL=postgresql://user:password@host-pooler/database?sslmode=require
+
+# Direct (unpooled) string for the same branch. Migrations must use this:
+# the runner's advisory lock is session-level state pooling cannot keep.
+DATABASE_URL_UNPOOLED=postgresql://user:password@host/database?sslmode=require
+
+# Password for the least-privilege role the Worker connects as. Only
+# `npm run db:connector-password` reads it, once per branch; the role itself is
+# created by a committed migration with NOBYPASSRLS, not in the Neon console.
+CONNECTOR_PASSWORD=replace-with-a-long-random-password
+
+# Local development: point the Hyperdrive binding at your dev branch.
+# `cf dev` reads this from the shell or .env, NOT from .dev.vars.
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://sales_connector:password@host-pooler/database?sslmode=require
+
+# Enterprise tier: its own Neon database (branch) and its own Hyperdrive
+# config. `npm run db:migrate:all` applies every migration to both databases.
+ENTERPRISE_DATABASE_URL=postgresql://user:password@host-pooler/database?sslmode=require
+ENTERPRISE_DATABASE_URL_UNPOOLED=postgresql://user:password@host/database?sslmode=require
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://sales_connector:password@host-pooler/database?sslmode=require
+
+# Separate test database. Tests create and drop scratch databases from it;
+# never point it at shared dev or production data.
+TEST_DATABASE_URL=postgresql://user:password@localhost/learn_mcp_test?sslmode=disable
+
+# Per-company SSO: the identity provider origins OIDC discovery may fetch.
+# Comma-separated, for example https://idp.example.com
+# SSO_TRUSTED_ORIGINS=https://idp.example.com
+
+# Embeddings for `npm run embed` (search by meaning). Create a Workers AI API
+# token with Workers AI - Read and Workers AI - Edit. Do NOT name it
+# CLOUDFLARE_API_TOKEN: cf reads that name for deploys.
+CLOUDFLARE_ACCOUNT_ID=replace-with-your-account-id
+WORKERS_AI_API_TOKEN=replace-with-a-workers-ai-api-token
+
+# Optional: load with the deterministic stand-in embedder instead (no token,
+# no network). Tests set this themselves.
+# EMBEDDINGS=test
+
+# The two companies whose sales policies are loaded, and the folder each one
+# reads: policies/shared (shared tier) and policies/enterprise (dedicated).
+POLICY_COMPANY_SHARED=org-shared-demo
+POLICY_COMPANY_ENTERPRISE=org-ent-demo
