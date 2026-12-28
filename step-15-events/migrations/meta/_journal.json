@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796889548296,
+      "tag": "0000_premium_skin",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796983362883,
+      "tag": "0001_daily_doctor_spectrum",
+      "breakpoints": true
+    }
+  ]
+}
