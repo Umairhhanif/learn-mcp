@@ -1,0 +1,46 @@
+# Step 17 CI: runs on every push and pull request.
+#
+# Set these repository secrets in the learner's own fork for the test job:
+#   STEP17_TEST_DATABASE_URL  - Neon connection string used only to create and
+#                              drop throwaway scratch databases (never shared data)
+#   STEP17_HMAC_SECRET        - >= 32 random characters for confirmation seals
+#   STEP17_BETTER_AUTH_SECRET - >= 32 random characters for Better Auth tests
+# Never commit real secrets. Typecheck and the architecture check need none.
+name: Step 17 CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  step-17:
+    name: Typecheck, architecture check and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (TypeScript 7 + Cloudflare worker types)
+        run: npm run typecheck
+
+      - name: Architecture check (ARCHITECTURE.md boundaries)
+        run: bash scripts/check-architecture.sh
+
+      - name: Tests in the Workers runtime (including cross-tenant suite)
+        run: npm test
+        env:
+          TEST_DATABASE_URL: ${{ secrets.STEP17_TEST_DATABASE_URL }}
+          HMAC_SECRET: ${{ secrets.STEP17_HMAC_SECRET }}
+          BETTER_AUTH_SECRET: ${{ secrets.STEP17_BETTER_AUTH_SECRET }}
+          BETTER_AUTH_URL: https://learn-mcp-step-17.umairhhanif03.workers.dev

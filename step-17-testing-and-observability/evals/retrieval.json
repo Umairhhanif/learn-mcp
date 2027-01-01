@@ -1,0 +1,68 @@
+{
+  "minimums": {
+    "real": { "foundInTopThree": 0.9, "correctAbstentions": 0.8 },
+    "test": { "foundInTopThree": 0.7, "correctAbstentions": 1.0 }
+  },
+  "questions": [
+    {
+      "company": "shared",
+      "question": "What discount can a new customer get on their first order?",
+      "expect": { "documentId": "discounts", "line": 3 }
+    },
+    {
+      "company": "shared",
+      "question": "When does a discount need a sales manager's approval?",
+      "expect": { "documentId": "discounts", "line": 5 }
+    },
+    {
+      "company": "shared",
+      "question": "How long do customers have to return unopened goods?",
+      "expect": { "documentId": "returns", "line": 3 }
+    },
+    {
+      "company": "shared",
+      "question": "When are invoices due after the first three orders?",
+      "expect": { "documentId": "credit", "line": 4 }
+    },
+    {
+      "company": "shared",
+      "question": "What happens if an invoice is still unpaid after 45 days?",
+      "expect": { "documentId": "credit", "line": 5 }
+    },
+    {
+      "company": "shared",
+      "question": "Do you ship internationally to Europe?",
+      "expect": "abstain"
+    },
+    {
+      "company": "enterprise",
+      "question": "What discount can a new customer get on their first order?",
+      "expect": { "documentId": "discounts", "line": 3 }
+    },
+    {
+      "company": "enterprise",
+      "question": "When does a discount need a sales manager's approval?",
+      "expect": { "documentId": "discounts", "line": 5 }
+    },
+    {
+      "company": "enterprise",
+      "question": "How long do customers have to return unopened goods?",
+      "expect": { "documentId": "returns", "line": 3 }
+    },
+    {
+      "company": "enterprise",
+      "question": "How are refunds paid?",
+      "expect": { "documentId": "returns", "line": 5 }
+    },
+    {
+      "company": "enterprise",
+      "question": "When is a business customer's invoice due?",
+      "expect": { "documentId": "credit", "line": 3 }
+    },
+    {
+      "company": "enterprise",
+      "question": "Which coffee machine do you recommend?",
+      "expect": "abstain"
+    }
+  ]
+}
