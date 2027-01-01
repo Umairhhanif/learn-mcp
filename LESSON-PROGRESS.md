@@ -1,10 +1,11 @@
 # Lesson progress
 
-- Step: 17 — Testing, Evals and Observability
-- Done: Prompts 1–8 complete (`tests`, `evals/manual-pass.md`, `ARCHITECTURE.md`, `scripts/check-architecture.sh`, `.github/workflows/step-17-ci.yml`, deployed `6411d059`, `OBSERVABILITY.md`, `verification/oracle.md` 10/10 match + Case 11 expected-fail 1000.00 mismatch, `verification/browser/*.jpg`, `VERIFICATION.md`).
-- Done: Talk it through with your teacher conversation (tests vs evals vs oracle, BYPASSRLS vs FORCE RLS).
-- Done: `NOTES.md` complete — Route "On my own", Hours `0 · 9 · 9`, "What I built", detailed "My decisions", 3 Reflection lines, and `Practice: 1 D, 2 B, 3 B, 4 C, 5 B, 6 D, 7 A, 8 D, 9 D, 10 D, 11 C, 12 A, 13 B, 14 D, 15 C` (browser page: 15/15).
-- Done: code pushed (`2f914fd`), CI green (run `53155516249`), checklist screenshots saved (`ci.png`, `evals.png`, `evals-chatgpt.png`, `evals-tool-review.png`, `trace.png`, fresh `claude.png`), `VERIFICATION.md` updated.
-- Next: review the submission checklist together, commit evidence screenshots + `VERIFICATION.md` + `LESSON-PROGRESS.md`, tag `step-17-done`, push, submit the form.
-- Ideas to check again: cross-tenant tests in CI, trace span names in `OBSERVABILITY.md`, manual eval pass in both clients.
+- Step: 18 — Deploying and Testing on claude.ai, Claude Desktop and ChatGPT (Step 17 is finished)
+- Done (Step 17): all prompts 1–8, tests, 30+30 manual eval pass (zero-cost route), `ARCHITECTURE.md` + architecture check, `OBSERVABILITY.md`, `verification/oracle.md` 10/10 + expected Case 11 mismatch, `VERIFICATION.md`, `NOTES.md`, practice 15/15.
+- Done (Step 17): Talk it through with your teacher conversation (tests vs evals vs oracle, BYPASSRLS vs FORCE RLS).
+- Done (Step 17): fixed flaky tampered-token test in `test/confirmation.spec.ts`; commit `e732dd7`, CI run `53161868486` green.
+- Done (Step 17): screenshots committed (`ci.png`, `evals.png`, `evals-chatgpt.png`, `evals-tool-review.png`, `trace.png`, fresh `claude.png`).
+- Next for learner: tag `step-17-done` on commit `e732dd7` in GitHub Desktop, push tag, submit/update the form (fork URL, last step 17, live `/mcp` URL). Then commit and push this `LESSON-PROGRESS.md` update.
+- Next lesson: start a new session for Step 18 and say hello; it opens by itself.
+- Ideas to check again (Step 17): cross-tenant tests in CI, trace span names in `OBSERVABILITY.md`, manual eval pass in both clients.
 - Updated: 2027-01-01
