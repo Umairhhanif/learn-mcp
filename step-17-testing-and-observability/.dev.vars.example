@@ -80,3 +80,12 @@ MCP_ACCESS_TOKEN=replace-with-a-staging-oauth-access-token
 
 # Optional: model for the evals (defaults to claude-haiku-4-5-20251001).
 # EVAL_MODEL=claude-haiku-4-5-20251001
+
+# Verification oracle (Prompt 8): `npm run verify:oracle -- --validate` needs
+# none of these; a live run needs both tokens. Each is an OAuth access token
+# for STAGING_MCP_URL, obtained with MCP Inspector's Quick OAuth Flow while
+# signed in as that test user. Tokens expire; never commit them.
+#   ORACLE_TOKEN_A = owner of the test company used in verification/oracle.md
+#   ORACLE_TOKEN_B = second test user, used for the cross-tenant refusal check
+ORACLE_TOKEN_A=replace-with-a-staging-oauth-access-token-for-user-a
+ORACLE_TOKEN_B=replace-with-a-staging-oauth-access-token-for-user-b
