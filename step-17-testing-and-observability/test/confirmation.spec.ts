@@ -175,9 +175,14 @@ function invalidState(reply: Reply) {
   expect(reply.error?.message).toMatch(/Invalid or expired requestState/i);
 }
 
-// Flip the last character of the signature so the token is changed for sure.
+// Flip the first character of the signature so the token is changed for sure.
+// The last base64url character carries 2 unused padding bits, so flipping it
+// (for example "A" to "B") can decode to the very same signature bytes.
 function tamper(token: string): string {
-  return token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+  const dot = token.lastIndexOf(".");
+  const signature = token.slice(dot + 1);
+  const changed = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
+  return `${token.slice(0, dot + 1)}${changed}`;
 }
 
 describe("destructive tools ask before they act (elicitation)", () => {
