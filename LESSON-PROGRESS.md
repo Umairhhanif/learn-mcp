@@ -1,11 +1,11 @@
-# Lesson progress
+# Lesson Progress
 
-- Step: 18 — Deploying and Testing on claude.ai, Claude Desktop and ChatGPT (Step 17 is finished)
-- Done (Step 17): all prompts 1–8, tests, 30+30 manual eval pass (zero-cost route), `ARCHITECTURE.md` + architecture check, `OBSERVABILITY.md`, `verification/oracle.md` 10/10 + expected Case 11 mismatch, `VERIFICATION.md`, `NOTES.md`, practice 15/15.
-- Done (Step 17): Talk it through with your teacher conversation (tests vs evals vs oracle, BYPASSRLS vs FORCE RLS).
-- Done (Step 17): fixed flaky tampered-token test in `test/confirmation.spec.ts`; commit `e732dd7`, CI run `53161868486` green.
-- Done (Step 17): screenshots committed (`ci.png`, `evals.png`, `evals-chatgpt.png`, `evals-tool-review.png`, `trace.png`, fresh `claude.png`).
-- Next for learner: tag `step-17-done` on commit `e732dd7` in GitHub Desktop, push tag, submit/update the form (fork URL, last step 17, live `/mcp` URL). Then commit and push this `LESSON-PROGRESS.md` update.
-- Next lesson: start a new session for Step 18 and say hello; it opens by itself.
-- Ideas to check again (Step 17): cross-tenant tests in CI, trace span names in `OBSERVABILITY.md`, manual eval pass in both clients.
-- Updated: 2027-01-01
+- Step: 18 — Deploying and Testing on claude.ai, Claude Desktop and ChatGPT (prompt 4, CI/CD)
+- Last finished: prompt 4 workflow written, locally validated, and GitHub secrets configured (staging/production environment secrets + repository secrets, including rotated Cloudflare API token and account ID).
+  - `.github/workflows/step-18-ci.yml` now has `checks`, `deploy-staging` (main only), `eval-gate`, and `deploy-production` behind protected `production` environment approval.
+  - Staging/production Worker secrets (`BETTER_AUTH_SECRET`, `HMAC_SECRET`) upload from GitHub environment secrets via `cf deploy --secrets-file`; app secrets are never committed.
+  - Zero-cost eval gate: `npm run evals -- --validate` always runs; paid automated evals run only if optional `ANTHROPIC_API_KEY` + `STAGING_MCP_ACCESS_TOKEN` are set, failing closed if the key is set and token is missing. Without a key, production requires the learner's manual 30-prompt staging pass before approval.
+  - Added `scripts/smoke-mcp.sh` (tokenless `/mcp` must return 401 + `WWW-Authenticate: Bearer`) and `db:migrate:all:production` script.
+  - Checks passed: workflow YAML parses with 4 jobs; `npm run evals -- --validate` passes; smoke script syntax passes; `build:staging` + `cf deploy --prebuilt --mode staging --dry-run --secrets-file ...` accepted both secrets and showed correct staging resources; build output removed afterward.
+- Next: delete local `.env.ci-secrets`, commit/push prompt 4 in GitHub Desktop (exclude `.claude/settings.local.json` and secret files), then observe first CI run: `checks` -> `deploy-staging` -> `eval-gate` -> `deploy-production` pending approval.
+- Reminder: learner commits/tags/pushes in GitHub Desktop; agent never commits or pushes.

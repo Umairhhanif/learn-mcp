@@ -1,0 +1,119 @@
+# Copy this file to .dev.vars for local development, then fill in real values.
+# .dev.vars is git-ignored and must never be committed.
+#
+# Step 18 has three isolated environments selected by `--mode`:
+#   dev        local only: `cf dev`, `npm test`, Worker learn-mcp-step-18-dev
+#   staging    https://learn-mcp-step-18-staging.<your-subdomain>.workers.dev
+#              Worker learn-mcp-step-18-staging
+#   production https://learn-mcp-step-18.<your-subdomain>.workers.dev
+#              Worker learn-mcp-step-18
+# Each has its own D1 database, Neon branches, Hyperdrive configs, KV namespace,
+# queues, Workflow and secrets. Local `.dev.vars` and `.env` hold dev values only.
+#
+# Deployed Worker secrets are stored as GitHub environment secrets and
+# uploaded with `cf deploy --secrets-file` on each CI deploy; they never appear
+# in a prompt, file, or commit. Use a unique value per environment:
+#   staging environment:    STAGING_BETTER_AUTH_SECRET, STAGING_HMAC_SECRET
+#   production environment: PRODUCTION_BETTER_AUTH_SECRET, PRODUCTION_HMAC_SECRET
+# To rotate one later in your own terminal, use `cf workers secrets update
+# <NAME> --worker <worker-name> --type secret_text` (add --mode staging or
+# --mode production and --profile <name> if needed).
+# BETTER_AUTH_URL is a plain binding in cloudflare.config.ts, not a secret.
+
+# ---------------------------------------------------------------------------
+# Dev only
+# ---------------------------------------------------------------------------
+
+# Dev Better Auth signing/encryption secret (sessions, OAuth tokens, JWKS).
+# At least 32 random bytes. Unique to dev; rotating it signs out dev only.
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
+
+# The HMAC key that seals the MCP requestState for destructive-action
+# confirmations (prompt 4). Unique to dev.
+HMAC_SECRET=replace-with-at-least-32-random-characters
+
+# Local OAuth issuer. Staging and production get their public URLs from
+# cloudflare.config.ts instead.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Neon Postgres connection strings for the dev branches (owner role, used by
+# local scripts and tests). Staging and production Worker traffic reaches their
+# own branches through Hyperdrive and the least-privilege sales_connector role.
+DATABASE_URL=postgresql://user:password@dev-branch-pooler/database?sslmode=require
+DATABASE_URL_UNPOOLED=postgresql://user:password@dev-branch/database?sslmode=require
+
+# Password for the sales_connector role on the dev branches. Only
+# `npm run db:connector-password` reads it; the role itself is created by a
+# committed migration with NOBYPASSRLS, not in the Neon console.
+CONNECTOR_PASSWORD=replace-with-a-long-random-password
+
+# Enterprise tier: its own dev Neon branch and Hyperdrive config.
+# `npm run db:migrate:all` applies every migration to both dev branches.
+ENTERPRISE_DATABASE_URL=postgresql://user:password@dev-enterprise-pooler/database?sslmode=require
+ENTERPRISE_DATABASE_URL_UNPOOLED=postgresql://user:password@dev-enterprise/database?sslmode=require
+
+# Separate test database. Tests create and drop scratch databases from it;
+# never point it at shared staging or production data. In this step it points
+# at the dev branch's owner URL.
+TEST_DATABASE_URL=postgresql://user:password@dev-branch/database?sslmode=require
+
+# Local Hyperdrive connection strings. `cf dev` reads these from the shell or
+# a git-ignored `.env` file, NOT from .dev.vars. Use the sales_connector URL
+# (pooler endpoint) for each dev branch:
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://sales_connector:password@dev-branch-pooler/database?sslmode=require
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://sales_connector:password@dev-enterprise-pooler/database?sslmode=require
+
+# Staging migrations: `npm run db:migrate:all:staging` loads owner URLs from a
+# git-ignored `.env.staging` with these two names:
+# DATABASE_URL_UNPOOLED=postgresql://user:password@staging-branch/database?sslmode=require
+# ENTERPRISE_DATABASE_URL_UNPOOLED=postgresql://user:password@staging-enterprise/database?sslmode=require
+
+# ---------------------------------------------------------------------------
+# Shared local tools, evals and verification
+# ---------------------------------------------------------------------------
+
+# Per-company SSO: the identity provider origins OIDC discovery may fetch.
+# Comma-separated, for example https://idp.example.com
+# SSO_TRUSTED_ORIGINS=https://idp.example.com
+
+# Embeddings for `npm run embed` (search by meaning). Create a Workers AI API
+# token with Workers AI - Read and Workers AI - Edit. Do NOT name it
+# CLOUDFLARE_API_TOKEN: cf reads that name for deploys.
+CLOUDFLARE_ACCOUNT_ID=replace-with-your-account-id
+WORKERS_AI_API_TOKEN=replace-with-a-workers-ai-api-token
+
+# Optional: load with the deterministic stand-in embedder instead (no token,
+# no network). Tests set this themselves.
+# EMBEDDINGS=test
+
+# The two companies whose sales policies are loaded, and the folder each one
+# reads: policies/shared (shared tier) and policies/enterprise (dedicated).
+POLICY_COMPANY_SHARED=org-shared-demo
+POLICY_COMPANY_ENTERPRISE=org-ent-demo
+
+# Evals (step 17, extended in step 18 for staging): `npm run evals` needs an
+# Anthropic API key and costs a little per run. Never commit .dev.vars, tokens
+# or API keys.
+ANTHROPIC_API_KEY=replace-with-an-anthropic-api-key
+
+# Full URL of the step 18 staging server's MCP endpoint; must start with
+# https:// and end in /mcp.
+STAGING_MCP_URL=https://learn-mcp-step-18-staging.<your-subdomain>.workers.dev/mcp
+
+# OAuth access token for that staging server. Get a fresh one with the MCP
+# Inspector's Quick OAuth Flow against the staging /mcp URL; it expires, so
+# replace it when the eval reports HTTP 401 or 403. Never commit it. CI stores
+# the same value as the STAGING_MCP_ACCESS_TOKEN secret.
+MCP_ACCESS_TOKEN=replace-with-a-staging-oauth-access-token
+
+# Optional: model for the evals (defaults to claude-haiku-4-5-20251001).
+# EVAL_MODEL=claude-haiku-4-5-20251001
+
+# Verification oracle: `npm run verify:oracle -- --validate` needs none of
+# these; a live run needs both tokens. Each is an OAuth access token for
+# STAGING_MCP_URL, obtained with MCP Inspector's Quick OAuth Flow while signed
+# in as that test user. Tokens expire; never commit them.
+#   ORACLE_TOKEN_A = owner of the test company used in verification/oracle.md
+#   ORACLE_TOKEN_B = second test user, used for the cross-tenant refusal check
+ORACLE_TOKEN_A=replace-with-a-staging-oauth-access-token-for-user-a
+ORACLE_TOKEN_B=replace-with-a-staging-oauth-access-token-for-user-b

@@ -1,0 +1,267 @@
+# Step 18 CI/CD: checks on every push and pull request, deploy to staging on
+# main, eval gate, then a manually approved deploy to production.
+#
+# Repository secrets:
+#   STEP17_TEST_DATABASE_URL  - Neon URL used only for throwaway scratch databases
+#   STEP17_HMAC_SECRET        - >= 32 random characters for confirmation seals
+#   STEP17_BETTER_AUTH_SECRET - >= 32 random characters for Better Auth tests
+#   CLOUDFLARE_API_TOKEN      - least-privilege token for the deploy account
+#   CLOUDFLARE_ACCOUNT_ID     - Cloudflare account ID for that token
+#   ANTHROPIC_API_KEY         - OPTIONAL: enables paid automated staging evals
+#   STAGING_MCP_ACCESS_TOKEN  - OPTIONAL with ANTHROPIC_API_KEY: staging test-user token
+# Staging environment secrets:
+#   STAGING_DATABASE_URL_UNPOOLED, STAGING_ENTERPRISE_DATABASE_URL_UNPOOLED
+#   STAGING_BETTER_AUTH_SECRET, STAGING_HMAC_SECRET
+# Production environment secrets (production also needs a required reviewer):
+#   PRODUCTION_DATABASE_URL_UNPOOLED, PRODUCTION_ENTERPRISE_DATABASE_URL_UNPOOLED
+#   PRODUCTION_BETTER_AUTH_SECRET, PRODUCTION_HMAC_SECRET
+#
+# Eval gate: `npm run evals -- --validate` always runs. The paid automated
+# evals run only when the optional ANTHROPIC_API_KEY is set; with no key, the
+# zero-cost path requires the learner's manual 30-prompt staging pass before
+# approving the protected production environment.
+# Never commit real secrets.
+name: Step 18 CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CF_SEND_TELEMETRY: "false"
+  STAGING_MCP_URL: https://learn-mcp-step-18-staging.umairhhanif03.workers.dev/mcp
+  PRODUCTION_MCP_URL: https://learn-mcp-step-18.umairhhanif03.workers.dev/mcp
+
+defaults:
+  run:
+    working-directory: step-18-deploy-and-test
+
+jobs:
+  checks:
+    name: Typecheck, architecture check and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (TypeScript 7 + Cloudflare worker types)
+        run: npm run typecheck
+
+      - name: Architecture check (ARCHITECTURE.md boundaries)
+        run: bash scripts/check-architecture.sh
+
+      - name: Tests in the Workers runtime (including cross-tenant suite)
+        run: npm test
+        env:
+          TEST_DATABASE_URL: ${{ secrets.STEP17_TEST_DATABASE_URL }}
+          HMAC_SECRET: ${{ secrets.STEP17_HMAC_SECRET }}
+          BETTER_AUTH_SECRET: ${{ secrets.STEP17_BETTER_AUTH_SECRET }}
+          BETTER_AUTH_URL: https://learn-mcp-step-18.umairhhanif03.workers.dev
+
+  deploy-staging:
+    name: Build, migrate and deploy staging
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://learn-mcp-step-18-staging.umairhhanif03.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check staging secrets are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_DATABASE_URL_UNPOOLED }}
+          STAGING_ENTERPRISE_DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_ENTERPRISE_DATABASE_URL_UNPOOLED }}
+          STAGING_BETTER_AUTH_SECRET: ${{ secrets.STAGING_BETTER_AUTH_SECRET }}
+          STAGING_HMAC_SECRET: ${{ secrets.STAGING_HMAC_SECRET }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID STAGING_DATABASE_URL_UNPOOLED STAGING_ENTERPRISE_DATABASE_URL_UNPOOLED STAGING_BETTER_AUTH_SECRET STAGING_HMAC_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Build staging once
+        run: npm run build:staging
+
+      - name: Apply staging D1 migrations
+        run: npm run db:migrate:staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Apply staging Neon migrations
+        run: npm run db:migrate:all:staging
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_DATABASE_URL_UNPOOLED }}
+          ENTERPRISE_DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_ENTERPRISE_DATABASE_URL_UNPOOLED }}
+
+      - name: Deploy staging from the prebuilt output
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BETTER_AUTH_SECRET: ${{ secrets.STAGING_BETTER_AUTH_SECRET }}
+          HMAC_SECRET: ${{ secrets.STAGING_HMAC_SECRET }}
+          SECRETS_FILE: ${{ runner.temp }}/staging-secrets.json
+        run: |
+          umask 077
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          node -e 'require("node:fs").writeFileSync(process.env.SECRETS_FILE, JSON.stringify({ BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET, HMAC_SECRET: process.env.HMAC_SECRET }))'
+          npx cf deploy --prebuilt --mode staging \
+            --secrets-file "$SECRETS_FILE" \
+            --message "staging ${{ github.sha }}" \
+            --tag "staging-${{ github.sha }}"
+
+      - name: Smoke check staging /mcp challenge
+        run: bash scripts/smoke-mcp.sh "$STAGING_MCP_URL"
+
+  eval-gate:
+    name: Eval gate (offline validation and optional staging evals)
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate eval set offline
+        run: npm run evals -- --validate
+
+      - name: Run paid staging evals only when optional Anthropic key is set
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          STAGING_MCP_ACCESS_TOKEN: ${{ secrets.STAGING_MCP_ACCESS_TOKEN }}
+          STAGING_MCP_URL: ${{ env.STAGING_MCP_URL }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            {
+              echo "## Eval gate"
+              echo ""
+              echo "- Offline eval validation: passed."
+              echo "- Paid automated evals: skipped because \`ANTHROPIC_API_KEY\` is not configured (zero-cost path)."
+              echo "- Required before approving production: run all 30 prompts against staging in claude.ai and ChatGPT, record results and pass rate in NOTES.md and release evidence (step 17 baseline: 29/30 pass + P21 N/A per client), and do not approve if the pass rate drops."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "No ANTHROPIC_API_KEY secret: zero-cost path; production requires the manual staging pass and approval."
+            exit 0
+          fi
+          if [ -z "$STAGING_MCP_ACCESS_TOKEN" ]; then
+            echo "::error::ANTHROPIC_API_KEY is set but STAGING_MCP_ACCESS_TOKEN is missing; failing closed and blocking production."
+            exit 1
+          fi
+          MCP_ACCESS_TOKEN="$STAGING_MCP_ACCESS_TOKEN" npm run evals
+
+      - name: Upload eval results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: step-18-eval-results-${{ github.sha }}
+          path: |
+            step-18-deploy-and-test/evals/results.json
+            step-18-deploy-and-test/evals/results.md
+          if-no-files-found: ignore
+
+  deploy-production:
+    name: Deploy production (manual approval)
+    needs: [checks, deploy-staging, eval-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://learn-mcp-step-18.umairhhanif03.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check production secrets are configured
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PRODUCTION_DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
+          PRODUCTION_ENTERPRISE_DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_ENTERPRISE_DATABASE_URL_UNPOOLED }}
+          PRODUCTION_BETTER_AUTH_SECRET: ${{ secrets.PRODUCTION_BETTER_AUTH_SECRET }}
+          PRODUCTION_HMAC_SECRET: ${{ secrets.PRODUCTION_HMAC_SECRET }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PRODUCTION_DATABASE_URL_UNPOOLED PRODUCTION_ENTERPRISE_DATABASE_URL_UNPOOLED PRODUCTION_BETTER_AUTH_SECRET PRODUCTION_HMAC_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Build production once
+        run: npm run build:production
+
+      - name: Apply production D1 migrations
+        run: npm run db:migrate:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Apply production Neon migrations
+        run: npm run db:migrate:all:production
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
+          ENTERPRISE_DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_ENTERPRISE_DATABASE_URL_UNPOOLED }}
+
+      - name: Deploy production from the prebuilt output
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BETTER_AUTH_SECRET: ${{ secrets.PRODUCTION_BETTER_AUTH_SECRET }}
+          HMAC_SECRET: ${{ secrets.PRODUCTION_HMAC_SECRET }}
+          SECRETS_FILE: ${{ runner.temp }}/production-secrets.json
+        run: |
+          umask 077
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          node -e 'require("node:fs").writeFileSync(process.env.SECRETS_FILE, JSON.stringify({ BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET, HMAC_SECRET: process.env.HMAC_SECRET }))'
+          npx cf deploy --prebuilt --mode production \
+            --secrets-file "$SECRETS_FILE" \
+            --message "production ${{ github.sha }}" \
+            --tag "production-${{ github.sha }}"
+
+      - name: Smoke check production /mcp challenge
+        run: bash scripts/smoke-mcp.sh "$PRODUCTION_MCP_URL"

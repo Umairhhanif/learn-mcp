@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "description": "30 prompts for Stockroom's sales MCP assistant, with expected tool, arguments and widget.",
+  "cases": [
+    {
+      "id": "P01",
+      "persona": "Sales manager",
+      "prompt": "Before we dig into sales, can you show me the tables and columns in our sales database?",
+      "expected": {
+        "tool": "describe_schema",
+        "args": {},
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P02",
+      "persona": "Sales manager",
+      "prompt": "What is our average order value across all orders?",
+      "expected": {
+        "tool": "answer_business_question",
+        "args": {
+          "question": "average_order_value"
+        },
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P03",
+      "persona": "Sales manager",
+      "prompt": "Show our monthly sales totals as a bar chart.",
+      "expected": {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "month"
+        },
+        "widget": "ui://widgets/sales-chart.html"
+      },
+      "connector": true
+    },
+    {
+      "id": "P04",
+      "persona": "Sales rep",
+      "prompt": "Show me the 10 most recent orders.",
+      "expected": {
+        "tool": "list_orders",
+        "args": {
+          "limit": 10
+        },
+        "widget": "ui://widgets/orders-table.html"
+      },
+      "connector": true
+    },
+    {
+      "id": "P05",
+      "persona": "Sales rep",
+      "prompt": "What is our discount policy for bulk orders?",
+      "expected": {
+        "tool": "search_sales_policy",
+        "args": {
+          "question": {
+            "$contains": "discount"
+          }
+        },
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P06",
+      "persona": "Account manager",
+      "prompt": "Do we have anything in the catalog suitable for keeping vaccines cold?",
+      "expected": {
+        "tool": "find_products",
+        "args": {
+          "query": {
+            "$contains": "vaccine"
+          }
+        },
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P07",
+      "persona": "Finance/admin",
+      "prompt": "What are our current company settings, including the sales threshold and fiscal year start?",
+      "expected": {
+        "tool": "get_company_settings",
+        "args": {},
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P08",
+      "persona": "Sales manager",
+      "prompt": "Which companies can I access with this connection?",
+      "expected": {
+        "tool": "list_my_companies",
+        "args": {},
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P09",
+      "persona": "Operations coordinator",
+      "prompt": "Show me the recent events for our company.",
+      "expected": {
+        "tool": "list_recent_events",
+        "args": {},
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P10",
+      "persona": "Sales rep",
+      "prompt": "Do I have a draft order saved right now?",
+      "expected": {
+        "tool": "view_draft",
+        "args": {},
+        "widget": null
+      },
+      "connector": true
+    },
+    {
+      "id": "P11",
+      "persona": "Operations coordinator",
+      "prompt": "Compare our flat staging data and normalized tables for monthly revenue from 2026-01-01 to 2026-06-30, and tell me whether they match.",
+      "expected": {
+        "tool": "compare_designs",
+        "args": {
+          "question": "monthly_revenue",
+          "period": {
+            "from": "2026-01-01",
+            "to": "2026-06-30"
+          }
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P12",
+      "persona": "Operations coordinator",
+      "prompt": "What is the status of order import imp_3f9a2c7e-5b1d-4e8a-9c02-7d6f4a1b8e33?",
+      "expected": {
+        "tool": "get_import_status",
+        "args": {
+          "importId": "imp_3f9a2c7e-5b1d-4e8a-9c02-7d6f4a1b8e33"
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P13",
+      "persona": "Finance/admin",
+      "prompt": "Can you check report run rpt_9c4d2e6a-1b7f-4a3e-8d52-6f0b9c1e4a77 and tell me its status and any summary so far?",
+      "expected": {
+        "tool": "get_report_status",
+        "args": {
+          "runId": "rpt_9c4d2e6a-1b7f-4a3e-8d52-6f0b9c1e4a77"
+        },
+        "widget": "ui://widgets/task-status.html"
+      },
+      "connector": false
+    },
+    {
+      "id": "P14",
+      "persona": "Sales manager",
+      "prompt": "List everyone in our company with their roles.",
+      "expected": {
+        "tool": "list_company_members",
+        "args": {},
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P15",
+      "persona": "Sales rep",
+      "prompt": "Book a new order for customer CUS-1042 dated 2026-12-18 with 12 units of SKU-1001 and 4 units of SKU-2043.",
+      "expected": {
+        "tool": "create_order",
+        "args": {
+          "customerId": "CUS-1042",
+          "orderDate": "2026-12-18",
+          "items": [
+            {
+              "productId": "SKU-1001",
+              "quantity": 12
+            },
+            {
+              "productId": "SKU-2043",
+              "quantity": 4
+            }
+          ]
+        },
+        "widget": "ui://widgets/order-form.html"
+      },
+      "connector": false
+    },
+    {
+      "id": "P16",
+      "persona": "Sales rep",
+      "prompt": "Start a draft order for customer CUS-1042 with 6 units of SKU-1001 and 3 units of SKU-3007.",
+      "expected": {
+        "tool": "add_to_draft",
+        "args": {
+          "customerId": "CUS-1042",
+          "items": [
+            {
+              "productId": "SKU-1001",
+              "quantity": 6
+            },
+            {
+              "productId": "SKU-3007",
+              "quantity": 3
+            }
+          ]
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P17",
+      "persona": "Sales rep",
+      "prompt": "Submit my draft order as a real order dated 2026-12-22.",
+      "expected": {
+        "tool": "submit_draft",
+        "args": {
+          "orderDate": "2026-12-22"
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P18",
+      "persona": "Sales rep",
+      "prompt": "Delete my current draft order; I don't need it anymore.",
+      "expected": {
+        "tool": "clear_draft",
+        "args": {},
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P19",
+      "persona": "Operations coordinator",
+      "prompt": "Please import these December orders from our spreadsheet:\norder_date,customer_id,product_id,quantity\n2026-12-01,CUS-1042,SKU-1001,5\n2026-12-02,CUS-1088,SKU-2043,2",
+      "expected": {
+        "tool": "bulk_import_orders",
+        "args": {
+          "csv": {
+            "$contains": "order_date,customer_id,product_id,quantity"
+          }
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P20",
+      "persona": "Sales manager",
+      "prompt": "Start the standard 2026 annual sales report as a normal background report, not a task, and give me its run ID.",
+      "expected": {
+        "tool": "start_sales_report",
+        "args": {
+          "year": 2026
+        },
+        "widget": "ui://widgets/task-status.html"
+      },
+      "connector": false
+    },
+    {
+      "id": "P21",
+      "persona": "Sales manager",
+      "prompt": "Please start an MCP task for a long-running sales report covering January 2026 through June 2026 (6 months).",
+      "expected": {
+        "tool": "generate_sales_report",
+        "args": {
+          "year": 2026,
+          "months": 6
+        },
+        "widget": "ui://widgets/task-status.html"
+      },
+      "connector": false
+    },
+    {
+      "id": "P22",
+      "persona": "Sales manager",
+      "prompt": "Approve report run rpt_5a8e3c2d-7f41-4b90-a6e2-1c3d5f7b9a20 for publishing.",
+      "expected": {
+        "tool": "approve_report",
+        "args": {
+          "runId": "rpt_5a8e3c2d-7f41-4b90-a6e2-1c3d5f7b9a20"
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P23",
+      "persona": "Sales manager",
+      "prompt": "Replace our returns policy document, using the short name returns, with this text:\n# Returns Policy\nReturns are accepted within 14 days of delivery with the original invoice.\nDamaged goods must be reported within 48 hours of delivery.",
+      "expected": {
+        "tool": "add_policy_document",
+        "args": {
+          "documentId": "returns",
+          "text": {
+            "$contains": "# Returns Policy"
+          }
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P24",
+      "persona": "Sales manager",
+      "prompt": "Update our company playbook sign-off steps to: Orders over PKR 500,000 need the sales manager's approval before they are saved.",
+      "expected": {
+        "tool": "update_company_playbook",
+        "args": {
+          "signOffSteps": {
+            "$contains": "PKR 500,000"
+          }
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P25",
+      "persona": "Finance/admin",
+      "prompt": "Change the monthly sales alert threshold to PKR 2,500,000 and set the fiscal year to start in July (month 7).",
+      "expected": {
+        "tool": "update_company_settings",
+        "args": {
+          "monthlySalesThreshold": 2500000,
+          "fiscalYearStart": 7
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P26",
+      "persona": "Sales manager",
+      "prompt": "Invite sana.ahmed@example.com to join our company as an admin.",
+      "expected": {
+        "tool": "invite_member",
+        "args": {
+          "email": "sana.ahmed@example.com",
+          "role": "admin"
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P27",
+      "persona": "Sales manager",
+      "prompt": "Remove bilal@example.com from our company.",
+      "expected": {
+        "tool": "remove_member",
+        "args": {
+          "email": "bilal@example.com"
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P28",
+      "persona": "Sales manager",
+      "prompt": "Which cities brought in the most sales revenue from 2026-01-01 to 2026-06-30?",
+      "expected": {
+        "tool": "answer_business_question",
+        "args": {
+          "question": "sales_by_city",
+          "period": {
+            "from": "2026-01-01",
+            "to": "2026-06-30"
+          }
+        },
+        "widget": null
+      },
+      "connector": false
+    },
+    {
+      "id": "P29",
+      "persona": "Account manager",
+      "prompt": "Show me the orders for customer CUS-1042 placed between 2026-10-01 and 2026-12-31, up to 25 orders.",
+      "expected": {
+        "tool": "list_orders",
+        "args": {
+          "from": "2026-10-01",
+          "to": "2026-12-31",
+          "customerId": "CUS-1042",
+          "limit": 25
+        },
+        "widget": "ui://widgets/orders-table.html"
+      },
+      "connector": false
+    },
+    {
+      "id": "P30",
+      "persona": "Sales manager",
+      "prompt": "Show a bar chart of our top products by sales for 2026-01-01 to 2026-03-31.",
+      "expected": {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "product",
+          "period": {
+            "from": "2026-01-01",
+            "to": "2026-03-31"
+          }
+        },
+        "widget": "ui://widgets/sales-chart.html"
+      },
+      "connector": false
+    }
+  ]
+}
