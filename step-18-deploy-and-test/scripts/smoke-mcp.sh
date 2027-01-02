@@ -15,11 +15,21 @@ fi
 headers="$(mktemp)"
 trap 'rm -f "$headers"' EXIT
 
-status="$(curl -sS -o /dev/null -D "$headers" -w '%{http_code}' \
-  -X POST "$url" \
-  -H 'Content-Type: application/json' \
-  -H 'Accept: application/json, text/event-stream' \
-  --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' || true)"
+# A fresh workers.dev route can briefly return 404 while Cloudflare propagates
+# the deployment. Retry for up to a minute before treating it as a failure.
+status=""
+for attempt in $(seq 1 12); do
+  status="$(curl -sS -o /dev/null -D "$headers" -w '%{http_code}' \
+    -X POST "$url" \
+    -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' || true)"
+  if [ "$status" = "401" ]; then
+    break
+  fi
+  echo "Attempt $attempt: POST $url without a token returned HTTP $status; retrying..."
+  sleep 5
+done
 
 echo "POST $url without a token returned HTTP $status"
 if [ "$status" != "401" ]; then
